@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Pick 3</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #ffffff);
+    --card: var(--tg-theme-secondary-bg-color, #f0f1f5);
+    --text: var(--tg-theme-text-color, #16181d);
+    --hint: var(--tg-theme-hint-color, #737985);
+    --accent: var(--tg-theme-button-color, #2481cc);
+    --on-accent: var(--tg-theme-button-text-color, #ffffff);
+    --good: #1f9d55;
+    --bad: #d64545;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; padding: 12px 16px 32px; background: var(--bg); color: var(--text);
+         font: 16px/1.4 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 440px; margin: 0 auto; }
+  button { font: inherit; color: inherit; border: 0; border-radius: 12px; background: var(--card);
+           padding: 12px; cursor: pointer; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.on { background: var(--accent); color: var(--on-accent); }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  .card { background: var(--card); border-radius: 14px; padding: 14px; margin-top: 12px; }
+  .hint { color: var(--hint); font-size: 13px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--hint); margin: 18px 0 8px; }
+  .option { display: flex; justify-content: space-between; align-items: center; width: 100%;
+            text-align: left; margin-bottom: 8px; }
+  .option b { font-size: 22px; letter-spacing: .2em; }
+  .option span { font-size: 12px; opacity: .75; text-align: right; max-width: 55%; }
+  .slots { display: flex; justify-content: center; gap: 10px; margin-bottom: 12px; }
+  .slot { width: 62px; height: 66px; border-radius: 14px; border: 2px solid var(--accent);
+          display: grid; place-items: center; font-size: 30px; font-weight: 700; }
+  .pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .pad button { font-size: 20px; font-weight: 600; }
+  .primary { width: 100%; margin-top: 12px; background: var(--accent); color: var(--on-accent);
+             font-weight: 600; padding: 15px; }
+  .big { font-size: 32px; font-weight: 700; }
+  .good { color: var(--good); } .bad { color: var(--bad); }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .stats .card { margin: 0; }
+  .stats b { display: block; font-size: 20px; }
+  .item { display: flex; justify-content: space-between; align-items: center; }
+  .item b { font-size: 19px; letter-spacing: .15em; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <nav class="row">
+    <button data-tab="play" class="on">Play</button>
+    <button data-tab="pnl">P&amp;L</button>
+    <button data-tab="history">History</button>
+  </nav>
+  <div id="notice" class="card" hidden></div>
+
+  <section id="play">
+    <h2>Draw date</h2>
+    <div id="dates" class="row"></div>
+    <div id="ticket" class="card"></div>
+    <div id="optionsBox"><h2>Today's options</h2><div id="options"></div></div>
+    <h2>Or choose your own</h2>
+    <div class="slots"><div class="slot"></div><div class="slot"></div><div class="slot"></div></div>
+    <div id="pad" class="pad"></div>
+    <div class="row" style="margin-top:8px">
+      <button id="clear">Clear</button>
+      <button id="random">Random</button>
+    </div>
+    <button id="buy" class="primary" disabled></button>
+    <div class="row" style="margin-top:8px">
+      <button id="skip">Skip this draw</button>
+      <button id="undo">Remove ticket</button>
+    </div>
+    <p class="hint">Any 6, AED 5. Buy your ticket first: this only records it.
+      Every number has the same chance, about 1 in 167. Sales close 9:28 PM UAE.</p>
+  </section>
+
+  <section id="pnl" hidden></section>
+  <section id="history" hidden></section>
+</main>
+
+<script>
+(() => {
+  const tg = window.Telegram && window.Telegram.WebApp;
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+
+  // The bot puts your data after "#", so it is not sent to the web host.
+  function readData() {
+    const part = location.hash.slice(1).split("&").find((p) => p.startsWith("d="));
+    if (!part) return null;
+    try {
+      const b64 = part.slice(2).replace(/-/g, "+").replace(/_/g, "/");
+      return JSON.parse(atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4)));
+    } catch (e) { return null; }
+  }
+
+  // UAE is UTC+4 all year.
+  function uaeNow() {
+    const t = new Date(Date.now() + 4 * 3600 * 1000);
+    const day = (offset) => new Date(t.getTime() + offset * 86400000).toISOString().slice(0, 10);
+    const closed = t.getUTCHours() * 60 + t.getUTCMinutes() >= 21 * 60 + 28;
+    return { today: day(0), next: day(closed ? 1 : 0), closed };
+  }
+
+  const data = readData();
+  const view = data || { draw: "", options: {}, tickets: {}, skipped: [], stats: null, history: [] };
+  const clock = uaeNow();
+  let date = clock.next;
+  let picked = [];
+
+  const pretty = (d) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB",
+    { day: "numeric", month: "short", timeZone: "UTC" });
+  const dashed = (n) => n.split("").join("-");
+
+  function notice(text) { $("notice").textContent = text; $("notice").hidden = !text; }
+
+  function send(message) {
+    if (!tg || tg.platform === "unknown") {
+      notice("Preview only. Open this from the button in your Telegram bot to save.");
+      return;
+    }
+    tg.sendData(JSON.stringify(message));  // Telegram closes the app after sending.
+  }
+
+  function confirmThen(text, action) {
+    if (tg && tg.isVersionAtLeast && tg.isVersionAtLeast("6.2") && tg.platform !== "unknown") {
+      tg.showConfirm(text, (ok) => ok && action());
+    } else if (window.confirm(text)) action();
+  }
+
+  function renderPlay() {
+    const dates = clock.closed ? [clock.today, clock.next] : [clock.next];
+    $("dates").replaceChildren(...dates.map((d) => {
+      const label = d === clock.today
+        ? (clock.closed ? "Today (bought before 9:28)" : "Today") : "Next";
+      const b = el("button", d === date ? "on" : "", `${label} · ${pretty(d)}`);
+      b.onclick = () => { date = d; renderPlay(); };
+      return b;
+    }));
+
+    const ticket = view.tickets[date];
+    const box = $("ticket");
+    box.replaceChildren();
+    if (ticket) {
+      box.append(el("div", "hint", `Recorded for ${pretty(date)}`), el("div", "big", dashed(ticket)),
+                 el("div", "hint", "Saving another number replaces it."));
+    } else {
+      box.append(el("div", "hint", view.skipped.includes(date)
+        ? `You skipped ${pretty(date)}.` : `No ticket recorded for ${pretty(date)} yet.`));
+    }
+
+    const options = view.options[date] || [];
+    $("optionsBox").hidden = !options.length;
+    $("options").replaceChildren(...options.map(([pick, label]) => {
+      const chosen = picked.join("") === pick;
+      const b = el("button", "option" + (chosen ? " on" : ""));
+      b.append(el("b", "", dashed(pick)), el("span", "", label));
+      b.onclick = () => { picked = pick.split(""); renderPlay(); };
+      return b;
+    }));
+
+    document.querySelectorAll(".slot").forEach((s, i) => { s.textContent = picked[i] || ""; });
+    $("pad").replaceChildren(..."1234567890".split("").map((n) => {
+      const b = el("button", picked.includes(n) ? "on" : "", n);
+      b.onclick = () => {
+        if (picked.includes(n)) picked = picked.filter((p) => p !== n);
+        else if (picked.length < 3) picked.push(n);
+        renderPlay();
+      };
+      return b;
+    }));
+
+    $("buy").disabled = picked.length !== 3;
+    $("buy").textContent = picked.length === 3
+      ? `I bought ${dashed(picked.join(""))} for ${pretty(date)}` : "Choose 3 different digits";
+    // Skip and remove only apply to the next draw.
+    $("skip").hidden = date !== clock.next || !!ticket;
+    $("undo").hidden = date !== clock.next || !ticket;
+  }
+
+  const money = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + "AED " + Math.abs(n);
+  const tone = (n) => (n > 0 ? "good" : n < 0 ? "bad" : "");
+
+  function renderPnl() {
+    const s = view.stats;
+    if (!s) { $("pnl").replaceChildren(el("div", "card hint", "No data.")); return; }
+    const total = el("div", "card");
+    total.append(el("div", "hint", s.since ? `Total P&L since ${pretty(s.since)} ${s.since.slice(0, 4)}` : "Total P&L"),
+                 el("div", "big " + tone(s.net), money(s.net)));
+    const grid = el("div", "stats");
+    [["Spent", "AED " + s.spent], ["Won", "AED " + s.won], ["Settled tickets", s.tickets],
+     ["Wins / losses", `${s.wins} / ${s.tickets - s.wins}`], ["This month P&L", money(s.month_net)],
+     ["Month budget used", `AED ${s.month_spent} / ${s.limit}`]].forEach(([k, v]) => {
+      const c = el("div", "card");
+      c.append(el("span", "hint", k), el("b", "", String(v)));
+      grid.append(c);
+    });
+    const parts = [total, grid];
+    if (s.open) parts.push(el("p", "hint", `${s.open} ticket(s) waiting for results, not in P&L.`));
+    $("pnl").replaceChildren(...parts);
+  }
+
+  function renderHistory() {
+    if (!view.history.length) {
+      $("history").replaceChildren(el("div", "card hint", "No tickets recorded yet."));
+      return;
+    }
+    const rows = view.history.map(([d, pick, result, prize]) => {
+      const card = el("div", "card item");
+      const left = el("div");
+      left.append(el("div", "hint", pretty(d)), el("b", "", dashed(pick)),
+                  el("div", "hint", result ? `Result ${dashed(result)}` : "Waiting for result"));
+      const status = !result ? "Open" : prize ? `Won AED ${prize}` : "Lost";
+      card.append(left, el("strong", !result ? "" : prize ? "good" : "bad", status));
+      return card;
+    });
+    $("history").replaceChildren(el("p", "hint", `Latest ${rows.length} tickets`), ...rows);
+  }
+
+  document.querySelectorAll("nav button").forEach((b) => {
+    b.onclick = () => {
+      document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("on", x === b));
+      ["play", "pnl", "history"].forEach((id) => { $(id).hidden = id !== b.dataset.tab; });
+    };
+  });
+  $("clear").onclick = () => { picked = []; renderPlay(); };
+  $("random").onclick = () => {
+    const pool = "0123456789".split("");
+    picked = [0, 1, 2].map(() => pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    renderPlay();
+  };
+  $("buy").onclick = () => {
+    const pick = picked.join(""), old = view.tickets[date];
+    confirmThen(`Record ${dashed(pick)} for ${pretty(date)}?` + (old ? ` This replaces ${dashed(old)}.` : ""),
+                () => send({ action: "buy", pick, date }));
+  };
+  $("skip").onclick = () => confirmThen(`Skip ${pretty(date)}?`, () => send({ action: "skip", date }));
+  $("undo").onclick = () => confirmThen(`Remove the ticket for ${pretty(date)}?`,
+                                        () => send({ action: "undo", date }));
+
+  if (!data) notice("No data received. In your bot chat, send /app and open the new button.");
+  else if (data.draw !== clock.next) notice("This screen may be out of date. Send /app for a fresh button.");
+
+  renderPlay(); renderPnl(); renderHistory();
+  if (tg) { tg.ready(); tg.expand(); }
+})();
+</script>
+</body>
+</html>
