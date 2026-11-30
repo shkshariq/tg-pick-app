@@ -47,6 +47,14 @@
   .stats b { display: block; font-size: 20px; }
   .item { display: flex; justify-content: space-between; align-items: center; }
   .item b { font-size: 19px; letter-spacing: .15em; }
+  .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+  .grid.months { grid-template-columns: repeat(6, 1fr); }
+  .grid button { padding: 10px 0; font-weight: 600; border-radius: 10px; }
+  .nums { font-size: 18px; font-weight: 700; word-spacing: .15em; }
+  .hit { color: var(--good); text-decoration: underline; }
+  .option.stack { display: block; }
+  .option.stack span { display: block; max-width: none; text-align: left; }
+  nav button { padding: 11px 4px; font-size: 14px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -56,6 +64,7 @@
     <button data-tab="play" class="on">Play</button>
     <button data-tab="pnl">P&amp;L</button>
     <button data-tab="history">History</button>
+    <button data-tab="lucky">Lucky Day</button>
   </nav>
   <div id="notice" class="card" hidden></div>
 
@@ -82,6 +91,31 @@
 
   <section id="pnl" hidden></section>
   <section id="history" hidden></section>
+
+  <section id="lucky" hidden>
+    <div class="card"><b>TRIAL only: nothing is bought.</b>
+      <div class="hint">Not counted in your Pick 3 P&amp;L.</div></div>
+    <div id="ldTicket" class="card"></div>
+    <div id="ldForm">
+      <div id="ldOptionsBox"><h2>Options</h2><div id="ldOptions"></div></div>
+      <h2 id="ldDaysTitle">Choose 6 days</h2>
+      <div id="ldDays" class="grid"></div>
+      <h2>Choose 1 month</h2>
+      <div id="ldMonths" class="grid months"></div>
+      <div class="row" style="margin-top:8px">
+        <button id="ldClear">Clear</button>
+        <button id="ldRandom">Random</button>
+      </div>
+      <button id="ldSave" class="primary" disabled></button>
+      <button id="ldRemove" style="width:100%;margin-top:8px">Remove my numbers</button>
+      <p class="hint">Any set has the same chance: 8.34% for at least AED 100. Options are not predictions.
+        Enter numbers before 8:00 PM UAE on draw day. Draws: Wed and Sat, 9:30 PM.</p>
+    </div>
+    <h2>Trial score</h2>
+    <div id="ldTotals"></div>
+    <h2>Results</h2>
+    <div id="ldHistory"></div>
+  </section>
 </main>
 
 <script>
@@ -228,10 +262,121 @@
     $("history").replaceChildren(el("p", "hint", `Latest ${rows.length} tickets`), ...rows);
   }
 
+  // ---------- Lucky Day trial (scores are calculated by the bot) ----------
+  const lucky = view.lucky;
+  let ldDays = [], ldMonth = 0;
+
+  const two = (n) => String(n).padStart(2, "0");
+  const setText = (days, month) => `${days.map(two).join(" ")}  |  M ${two(month)}`;
+  const sameSet = (days, month) => ldMonth === month && ldDays.length === days.length
+    && days.every((d) => ldDays.includes(d));
+  const pickOne = (n) => 1 + Math.floor(Math.random() * n);
+
+  // The next Wednesday or Saturday whose 8:00 PM cutoff has not passed.
+  function luckyDrawNow() {
+    const t = new Date(Date.now() + 4 * 3600 * 1000);
+    if (t.getUTCHours() >= 20) t.setUTCDate(t.getUTCDate() + 1);
+    while (![3, 6].includes(t.getUTCDay())) t.setUTCDate(t.getUTCDate() + 1);
+    return t.toISOString().slice(0, 10);
+  }
+
+  function numbersLine(days, month, resultDays, resultMonth) {
+    const line = el("div", "nums");
+    days.forEach((d) => line.append(el("span", resultDays && resultDays.includes(d) ? "hit" : "", two(d)), " "));
+    line.append("| ", el("span", resultDays && month === resultMonth ? "hit" : "", "M " + two(month)));
+    return line;
+  }
+
+  function renderLuckyForm() {
+    $("ldOptionsBox").hidden = !lucky.options.length;
+    $("ldOptions").replaceChildren(...lucky.options.map(([days, month, label], i) => {
+      const b = el("button", "option stack" + (sameSet(days, month) ? " on" : ""));
+      b.append(el("div", "nums", `${"ABC"[i]}:  ${setText(days, month)}`), el("span", "", label));
+      b.onclick = () => { ldDays = [...days]; ldMonth = month; renderLuckyForm(); };
+      return b;
+    }));
+    const grid = (id, count, chosen, tap) => $(id).replaceChildren(...Array.from({ length: count }, (_, i) => {
+      const b = el("button", chosen(i + 1) ? "on" : "", two(i + 1));
+      b.dataset.n = i + 1;
+      b.onclick = () => { tap(i + 1); renderLuckyForm(); };
+      return b;
+    }));
+    grid("ldDays", 31, (n) => ldDays.includes(n), (n) => {
+      if (ldDays.includes(n)) ldDays = ldDays.filter((d) => d !== n);
+      else if (ldDays.length < 6) ldDays = [...ldDays, n].sort((a, b) => a - b);
+    });
+    grid("ldMonths", 12, (n) => ldMonth === n, (n) => { ldMonth = ldMonth === n ? 0 : n; });
+    $("ldDaysTitle").textContent = `Choose 6 days (${ldDays.length}/6)`;
+    const ready = ldDays.length === 6 && ldMonth > 0;
+    $("ldSave").disabled = !ready;
+    $("ldSave").textContent = ready ? `Save trial for ${pretty(lucky.draw)}` : "Choose 6 days and 1 month";
+    $("ldRemove").hidden = !lucky.mine;
+  }
+
+  function renderLucky() {
+    if (!lucky) {
+      $("ldTicket").textContent = "No Lucky Day data yet. Update and restart the bot, then send /app.";
+      $("ldForm").hidden = true;
+      return;
+    }
+    const ticket = $("ldTicket");
+    ticket.replaceChildren(el("div", "hint", `Next draw: ${pretty(lucky.draw)}`));
+    if (lucky.mine) ticket.append(el("div", "hint", "Your trial numbers"), numbersLine(...lucky.mine));
+    else ticket.append(el("div", "", "No trial numbers saved yet."));
+    if (lucky.draw !== luckyDrawNow()) {
+      ticket.append(el("div", "bad", "This screen is out of date. Send /app for a fresh button."));
+      $("ldForm").hidden = true;
+    }
+
+    const t = lucky.totals;
+    const grid = el("div", "stats");
+    [["Draws scored", t.draws], ["Draws with a prize", t.wins],
+     ["Avg days matched", t.draws ? `${t.avg_days} / 6` : "-"],
+     ["Month matches", t.draws ? `${t.months} (${Math.round(100 * t.months / t.draws)}%)` : "-"],
+     ["Would have spent", "AED " + t.spent], ["Would have won", "AED " + t.won.toLocaleString("en-US")],
+     ["Trial net (not real)", money(t.net)]].forEach(([k, v]) => {
+      const c = el("div", "card");
+      c.append(el("span", "hint", k), el("b", "", String(v)));
+      grid.append(c);
+    });
+    $("ldTotals").replaceChildren(grid);
+
+    const rows = lucky.history.map(([date, days, month, rDays, rMonth, tier, amount, chance]) => {
+      const card = el("div", "card");
+      card.append(el("div", "hint", pretty(date)),
+                  numbersLine(days, month, rDays, rMonth));
+      if (!rDays) { card.append(el("div", "hint", "Waiting for result")); return card; }
+      const k = days.filter((d) => rDays.includes(d)).length;
+      const all = k + (month === rMonth ? 1 : 0);
+      card.append(el("div", "hint", `Result: ${setText(rDays, rMonth)}`),
+        el("div", "", `Days ${k}/6 = ${(100 * k / 6).toFixed(1)}% · Month ${month === rMonth ? "matched" : "missed"}`),
+        el("div", "", `All numbers ${all}/7 = ${(100 * all / 7).toFixed(1)}%`),
+        el("div", "hint", `Chance of exactly ${k} days: ${chance}%`),
+        el("strong", amount ? "good" : "bad",
+           amount ? `${tier}: would have won AED ${amount.toLocaleString("en-US")}` : "No prize"));
+      return card;
+    });
+    $("ldHistory").replaceChildren(...(rows.length ? rows : [el("div", "card hint", "No trial draws yet.")]));
+    if (!$("ldForm").hidden) renderLuckyForm();
+  }
+
+  $("ldClear").onclick = () => { ldDays = []; ldMonth = 0; renderLuckyForm(); };
+  $("ldRandom").onclick = () => {
+    const pool = Array.from({ length: 31 }, (_, i) => i + 1);
+    ldDays = Array.from({ length: 6 }, () => pool.splice(pickOne(pool.length) - 1, 1)[0]).sort((a, b) => a - b);
+    ldMonth = pickOne(12);
+    renderLuckyForm();
+  };
+  $("ldSave").onclick = () => confirmThen(
+    `Save TRIAL numbers ${setText(ldDays, ldMonth)} for ${pretty(lucky.draw)}? Nothing is bought.`,
+    () => send({ action: "lucky_buy", date: lucky.draw, days: ldDays, month: ldMonth }));
+  $("ldRemove").onclick = () => confirmThen(`Remove your trial numbers for ${pretty(lucky.draw)}?`,
+    () => send({ action: "lucky_remove", date: lucky.draw }));
+
   document.querySelectorAll("nav button").forEach((b) => {
     b.onclick = () => {
       document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("on", x === b));
-      ["play", "pnl", "history"].forEach((id) => { $(id).hidden = id !== b.dataset.tab; });
+      ["play", "pnl", "history", "lucky"].forEach((id) => { $(id).hidden = id !== b.dataset.tab; });
     };
   });
   $("clear").onclick = () => { picked = []; renderPlay(); };
@@ -252,7 +397,7 @@
   if (!data) notice("No data received. In your bot chat, send /app and open the new button.");
   else if (data.draw !== clock.next) notice("This screen may be out of date. Send /app for a fresh button.");
 
-  renderPlay(); renderPnl(); renderHistory();
+  renderPlay(); renderPnl(); renderHistory(); renderLucky();
   if (tg) { tg.ready(); tg.expand(); }
 })();
 </script>
