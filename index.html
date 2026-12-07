@@ -278,8 +278,10 @@
     box.replaceChildren(el("span", "tag", "TRIAL · NOT BOUGHT"),
                         el("div", "", `Today's 10 trial numbers · ${pretty(clock.today)}`));
     if (!day) {
-      box.append(el("div", "hint", view.trial ? "Not made yet. They arrive at your pick time."
-                                               : "Update the bot to see trial numbers here."));
+      box.append(el("div", "hint", !view.trial ? "Update the bot to see trial numbers here."
+        : clock.closed ? "None today: they're only made before 9:28 PM. Next ones at your pick time tomorrow."
+        : "Not made yet. They arrive in the chat at your pick time (6:00 PM unless you changed PICK_TIME). "
+          + "Then send /app and open the new button."));
       return;
     }
     box.append(trialGrid(day[1], day[2]));
