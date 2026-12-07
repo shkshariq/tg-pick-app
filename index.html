@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Pick 3</title>
+<title>Lottery Tracker</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   :root {
@@ -28,47 +28,59 @@
   .row > * { flex: 1; }
   .card { background: var(--card); border-radius: 14px; padding: 14px; margin-top: 12px; }
   .hint { color: var(--hint); font-size: 13px; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .05em; padding: 2px 8px;
+         border-radius: 99px; background: var(--bg); color: var(--hint); margin-bottom: 4px; }
   h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--hint); margin: 18px 0 8px; }
+  .games button { padding: 14px 8px; font-size: 17px; font-weight: 700; }
+  .games small { display: block; font-size: 12px; font-weight: 400; opacity: .8; }
+  .tabs { margin-top: 10px; }
+  .tabs button { padding: 10px 4px; font-size: 14px; background: transparent; border-radius: 0;
+                 border-bottom: 2px solid transparent; }
+  .tabs button.on { background: transparent; color: var(--accent); border-bottom-color: var(--accent); font-weight: 700; }
   .option { display: flex; justify-content: space-between; align-items: center; width: 100%;
             text-align: left; margin-bottom: 8px; }
   .option b { font-size: 22px; letter-spacing: .2em; }
   .option span { font-size: 12px; opacity: .75; text-align: right; max-width: 55%; }
+  .option.stack { display: block; }
+  .option.stack span { display: block; max-width: none; text-align: left; }
   .slots { display: flex; justify-content: center; gap: 10px; margin-bottom: 12px; }
   .slot { width: 62px; height: 66px; border-radius: 14px; border: 2px solid var(--accent);
           display: grid; place-items: center; font-size: 30px; font-weight: 700; }
   .pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
   .pad button { font-size: 20px; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+  .grid.months { grid-template-columns: repeat(6, 1fr); }
+  .grid button { padding: 10px 0; font-weight: 600; border-radius: 10px; }
   .primary { width: 100%; margin-top: 12px; background: var(--accent); color: var(--on-accent);
              font-weight: 600; padding: 15px; }
   .big { font-size: 32px; font-weight: 700; }
+  .nums { font-size: 18px; font-weight: 700; word-spacing: .15em; }
+  .hit { color: var(--good); text-decoration: underline; }
   .good { color: var(--good); } .bad { color: var(--bad); }
   .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
   .stats .card { margin: 0; }
   .stats b { display: block; font-size: 20px; }
-  .item { display: flex; justify-content: space-between; align-items: center; }
-  .item b { font-size: 19px; letter-spacing: .15em; }
-  .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
-  .grid.months { grid-template-columns: repeat(6, 1fr); }
-  .grid button { padding: 10px 0; font-weight: 600; border-radius: 10px; }
-  .nums { font-size: 18px; font-weight: 700; word-spacing: .15em; }
-  .hit { color: var(--good); text-decoration: underline; }
-  .option.stack { display: block; }
-  .option.stack span { display: block; max-width: none; text-align: left; }
-  nav button { padding: 11px 4px; font-size: 14px; }
+  .tens { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; margin-top: 6px; font-size: 15px; }
+  .tens div { display: flex; justify-content: space-between; }
+  .split { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <main>
-  <nav class="row">
-    <button data-tab="play" class="on">Play</button>
-    <button data-tab="pnl">P&amp;L</button>
+  <div class="row games">
+    <button data-game="pick3">Pick 3<small>Daily · AED 5</small></button>
+    <button data-game="lucky">Lucky Day<small>Wed &amp; Sat · trial</small></button>
+  </div>
+  <nav class="row tabs">
+    <button data-tab="play">Play</button>
     <button data-tab="history">History</button>
-    <button data-tab="lucky">Lucky Day</button>
+    <button data-tab="pnl">P&amp;L</button>
   </nav>
   <div id="notice" class="card" hidden></div>
 
-  <section id="play">
+  <!-- ================= PICK 3 ================= -->
+  <section id="pick3-play" hidden>
     <h2>Draw date</h2>
     <div id="dates" class="row"></div>
     <div id="ticket" class="card"></div>
@@ -87,12 +99,13 @@
     </div>
     <p class="hint">Any 6, AED 5. Buy your ticket first: this only records it.
       Every number has the same chance, about 1 in 167. Sales close 9:28 PM UAE.</p>
+    <div id="trialToday" class="card"></div>
   </section>
+  <section id="pick3-history" hidden></section>
+  <section id="pick3-pnl" hidden></section>
 
-  <section id="pnl" hidden></section>
-  <section id="history" hidden></section>
-
-  <section id="lucky" hidden>
+  <!-- ================= LUCKY DAY ================= -->
+  <section id="lucky-play" hidden>
     <div class="card"><b>TRIAL only: nothing is bought.</b>
       <div class="hint">Not counted in your Pick 3 P&amp;L.</div></div>
     <div id="ldTicket" class="card"></div>
@@ -111,11 +124,9 @@
       <p class="hint">Any set has the same chance: 8.34% for at least AED 100. Options are not predictions.
         Enter numbers before 8:00 PM UAE on draw day. Draws: Wed and Sat, 9:30 PM.</p>
     </div>
-    <h2>Trial score</h2>
-    <div id="ldTotals"></div>
-    <h2>Results</h2>
-    <div id="ldHistory"></div>
   </section>
+  <section id="lucky-history" hidden></section>
+  <section id="lucky-pnl" hidden></section>
 </main>
 
 <script>
@@ -127,6 +138,10 @@
     if (cls) node.className = cls;
     if (text !== undefined) node.textContent = text;
     return node;
+  };
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* not available */ } },
   };
 
   // The bot puts your data after "#", so it is not sent to the web host.
@@ -148,14 +163,17 @@
   }
 
   const data = readData();
-  const view = data || { draw: "", options: {}, tickets: {}, skipped: [], stats: null, history: [] };
+  const view = Object.assign({ draw: "", options: {}, tickets: {}, skipped: [], stats: null,
+                               history: [], lucky: null, trial: null }, data || {});
   const clock = uaeNow();
-  let date = clock.next;
-  let picked = [];
 
   const pretty = (d) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB",
-    { day: "numeric", month: "short", timeZone: "UTC" });
+    { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
   const dashed = (n) => n.split("").join("-");
+  const money = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + "AED " + Math.abs(n).toLocaleString("en-US");
+  const tone = (n) => (n > 0 ? "good" : n < 0 ? "bad" : "");
+  const two = (n) => String(n).padStart(2, "0");
+  const pct = (k, of) => `${k}/${of} = ${(100 * k / of).toFixed(1)}%`;
 
   function notice(text) { $("notice").textContent = text; $("notice").hidden = !text; }
 
@@ -173,11 +191,43 @@
     } else if (window.confirm(text)) action();
   }
 
+  function statGrid(items) {
+    const grid = el("div", "stats");
+    items.forEach(([k, v, cls]) => {
+      const c = el("div", "card");
+      c.append(el("span", "hint", k), el("b", cls || "", String(v)));
+      grid.append(c);
+    });
+    return grid;
+  }
+
+  function headline(label, value) {
+    const card = el("div", "card");
+    card.append(el("div", "hint", label), el("div", "big " + tone(value), money(value)));
+    return card;
+  }
+
+  // ---------- navigation: game first, then Play / History / P&L ----------
+  let game = store.get("game") === "lucky" ? "lucky" : "pick3";
+  let tab = ["play", "history", "pnl"].includes(store.get("tab")) ? store.get("tab") : "play";
+
+  function show() {
+    document.querySelectorAll("[data-game]").forEach((b) => b.classList.toggle("on", b.dataset.game === game));
+    document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+    document.querySelectorAll("section").forEach((s) => { s.hidden = s.id !== `${game}-${tab}`; });
+    store.set("game", game); store.set("tab", tab);
+  }
+  document.querySelectorAll("[data-game]").forEach((b) => { b.onclick = () => { game = b.dataset.game; show(); }; });
+  document.querySelectorAll("[data-tab]").forEach((b) => { b.onclick = () => { tab = b.dataset.tab; show(); }; });
+
+  // =============================== PICK 3 ===============================
+  let date = clock.next;
+  let picked = [];
+
   function renderPlay() {
     const dates = clock.closed ? [clock.today, clock.next] : [clock.next];
     $("dates").replaceChildren(...dates.map((d) => {
-      const label = d === clock.today
-        ? (clock.closed ? "Today (bought before 9:28)" : "Today") : "Next";
+      const label = d === clock.today ? (clock.closed ? "Today (bought before 9:28)" : "Today") : "Next";
       const b = el("button", d === date ? "on" : "", `${label} · ${pretty(d)}`);
       b.onclick = () => { date = d; renderPlay(); };
       return b;
@@ -197,8 +247,7 @@
     const options = view.options[date] || [];
     $("optionsBox").hidden = !options.length;
     $("options").replaceChildren(...options.map(([pick, label]) => {
-      const chosen = picked.join("") === pick;
-      const b = el("button", "option" + (chosen ? " on" : ""));
+      const b = el("button", "option" + (picked.join("") === pick ? " on" : ""));
       b.append(el("b", "", dashed(pick)), el("span", "", label));
       b.onclick = () => { picked = pick.split(""); renderPlay(); };
       return b;
@@ -218,55 +267,144 @@
     $("buy").disabled = picked.length !== 3;
     $("buy").textContent = picked.length === 3
       ? `I bought ${dashed(picked.join(""))} for ${pretty(date)}` : "Choose 3 different digits";
-    // Skip and remove only apply to the next draw.
     $("skip").hidden = date !== clock.next || !!ticket;
     $("undo").hidden = date !== clock.next || !ticket;
   }
 
-  const money = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + "AED " + Math.abs(n);
-  const tone = (n) => (n > 0 ? "good" : n < 0 ? "bad" : "");
-
-  function renderPnl() {
-    const s = view.stats;
-    if (!s) { $("pnl").replaceChildren(el("div", "card hint", "No data.")); return; }
-    const total = el("div", "card");
-    total.append(el("div", "hint", s.since ? `Total P&L since ${pretty(s.since)} ${s.since.slice(0, 4)}` : "Total P&L"),
-                 el("div", "big " + tone(s.net), money(s.net)));
-    const grid = el("div", "stats");
-    [["Spent", "AED " + s.spent], ["Won", "AED " + s.won], ["Settled tickets", s.tickets],
-     ["Wins / losses", `${s.wins} / ${s.tickets - s.wins}`], ["This month P&L", money(s.month_net)],
-     ["Month budget used", `AED ${s.month_spent} / ${s.limit}`]].forEach(([k, v]) => {
-      const c = el("div", "card");
-      c.append(el("span", "hint", k), el("b", "", String(v)));
-      grid.append(c);
-    });
-    const parts = [total, grid];
-    if (s.open) parts.push(el("p", "hint", `${s.open} ticket(s) waiting for results, not in P&L.`));
-    $("pnl").replaceChildren(...parts);
-  }
-
-  function renderHistory() {
-    if (!view.history.length) {
-      $("history").replaceChildren(el("div", "card hint", "No tickets recorded yet."));
+  // The 10 trial numbers for today (made and scored by the bot, never bought).
+  function renderTrialToday() {
+    const box = $("trialToday");
+    const day = view.trial && view.trial.days.find(([d]) => d === clock.today);
+    box.replaceChildren(el("span", "tag", "TRIAL · NOT BOUGHT"),
+                        el("div", "", `Today's 10 trial numbers · ${pretty(clock.today)}`));
+    if (!day) {
+      box.append(el("div", "hint", view.trial ? "Not made yet. They arrive at your pick time."
+                                               : "Update the bot to see trial numbers here."));
       return;
     }
-    const rows = view.history.map(([d, pick, result, prize]) => {
-      const card = el("div", "card item");
-      const left = el("div");
-      left.append(el("div", "hint", pretty(d)), el("b", "", dashed(pick)),
-                  el("div", "hint", result ? `Result ${dashed(result)}` : "Waiting for result"));
-      const status = !result ? "Open" : prize ? `Won AED ${prize}` : "Lost";
-      card.append(left, el("strong", !result ? "" : prize ? "good" : "bad", status));
-      return card;
-    });
-    $("history").replaceChildren(el("p", "hint", `Latest ${rows.length} tickets`), ...rows);
+    box.append(trialGrid(day[1], day[2]));
   }
 
-  // ---------- Lucky Day trial (scores are calculated by the bot) ----------
+  // Digits of `pick` found in `result`, in any order.
+  function matched(pick, result) {
+    const left = result.split("");
+    let n = 0;
+    pick.split("").forEach((c) => { const i = left.indexOf(c); if (i >= 0) { n++; left.splice(i, 1); } });
+    return n;
+  }
+  const sameDigits = (a, b) => a.split("").sort().join("") === b.split("").sort().join("");
+
+  function trialGrid(picks, result) {
+    const grid = el("div", "tens");
+    picks.split(" ").forEach((p, i) => {
+      const line = el("div");
+      line.append(el("span", "", `${i + 1}) ${dashed(p)}`));
+      if (result && result !== "n/a") {
+        const k = matched(p, result);
+        line.append(el("span", sameDigits(p, result) ? "good" : k ? "" : "hint",
+                       sameDigits(p, result) ? "WIN 425" : `${Math.round(100 * k / 3)}%`));
+      }
+      grid.append(line);
+    });
+    return grid;
+  }
+
+  // One card per day: the result, your real ticket, and the 10 trial numbers.
+  function renderPick3History() {
+    const days = {};
+    view.history.forEach(([d, pick, result, prize]) => { days[d] = Object.assign(days[d] || {}, { pick, result, prize }); });
+    ((view.trial && view.trial.days) || []).forEach(([d, picks, result]) => {
+      const day = days[d] || (days[d] = {});
+      day.trial = picks;
+      if (result && result !== "n/a") day.result = day.result || result;
+    });
+    const dates = Object.keys(days).sort().reverse();
+    if (!dates.length) {
+      $("pick3-history").replaceChildren(el("div", "card hint", "No Pick 3 days recorded yet."));
+      return;
+    }
+    $("pick3-history").replaceChildren(...dates.map((d) => {
+      const day = days[d];
+      const card = el("div", "card");
+      const head = el("div", "split");
+      head.append(el("b", "", pretty(d)),
+                  el("span", "nums", day.result ? dashed(day.result) : "waiting"));
+      card.append(head);
+
+      if (day.pick) {
+        const real = el("div", "split");
+        real.style.marginTop = "8px";
+        const left = el("div");
+        left.append(el("span", "tag", "MY TICKET"), el("div", "nums", dashed(day.pick)));
+        if (day.result) left.append(el("div", "hint", `Digits matched ${pct(matched(day.pick, day.result), 3)}`));
+        real.append(left, el("strong", !day.result ? "" : day.prize ? "good" : "bad",
+          !day.result ? "Open" : day.prize ? `Won AED ${day.prize}` : "Lost AED 5"));
+        card.append(real);
+      }
+
+      if (day.trial) {
+        const t = el("div");
+        t.style.marginTop = "10px";
+        t.append(el("span", "tag", "TRIAL × 10"), trialGrid(day.trial, day.result));
+        if (day.result) {
+          const picks = day.trial.split(" ");
+          const hits = picks.map((p) => matched(p, day.result));
+          const wins = picks.filter((p) => sameDigits(p, day.result)).length;
+          const avg = (100 * hits.reduce((a, b) => a + b, 0) / (3 * picks.length)).toFixed(1);
+          t.append(el("div", "hint", `Best ${Math.max(...hits)}/3 · average ${avg}%`),
+                   el("strong", wins ? "good" : "bad",
+                      `If bought: ${money(wins * 425 - 5 * picks.length)}`));
+        }
+        card.append(t);
+      }
+      return card;
+    }));
+  }
+
+  function renderPick3Pnl() {
+    const parts = [];
+    const s = view.stats;
+    parts.push(el("h2", "", "My tickets (real money)"));
+    if (s) {
+      parts.push(headline(s.since ? `Total since ${pretty(s.since)}` : "Total", s.net),
+        statGrid([["Spent", "AED " + s.spent], ["Won", "AED " + s.won],
+                  ["Settled tickets", s.tickets], ["Wins / losses", `${s.wins} / ${s.tickets - s.wins}`],
+                  ["This month", money(s.month_net), tone(s.month_net)],
+                  ["Month budget used", `AED ${s.month_spent} / ${s.limit}`]]));
+      if (s.open) parts.push(el("p", "hint", `${s.open} ticket(s) waiting for results, not in P&L.`));
+    } else parts.push(el("div", "card hint", "No data."));
+
+    parts.push(el("h2", "", "10-number trial (not real money)"));
+    const t = view.trial && view.trial.totals;
+    if (t && t.days) {
+      parts.push(headline("Trial net if bought", t.net),
+        statGrid([["Days scored", t.days],
+                  ["Days with a win", `${t.win_days} (${Math.round(100 * t.win_days / t.days)}%)`],
+                  ["Avg digits matched", `${t.avg}%`], ["Random average", `${t.random_avg}%`],
+                  ["Would have spent", "AED " + t.spent], ["Would have won", "AED " + t.won]]),
+        el("p", "hint", "Random numbers win on about 6% of days. A short trial can't show skill."));
+    } else parts.push(el("div", "card hint", "No scored trial days yet."));
+    $("pick3-pnl").replaceChildren(...parts);
+  }
+
+  $("clear").onclick = () => { picked = []; renderPlay(); };
+  $("random").onclick = () => {
+    const pool = "0123456789".split("");
+    picked = [0, 1, 2].map(() => pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    renderPlay();
+  };
+  $("buy").onclick = () => {
+    const pick = picked.join(""), old = view.tickets[date];
+    confirmThen(`Record ${dashed(pick)} for ${pretty(date)}?` + (old ? ` This replaces ${dashed(old)}.` : ""),
+                () => send({ action: "buy", pick, date }));
+  };
+  $("skip").onclick = () => confirmThen(`Skip ${pretty(date)}?`, () => send({ action: "skip", date }));
+  $("undo").onclick = () => confirmThen(`Remove the ticket for ${pretty(date)}?`,
+                                        () => send({ action: "undo", date }));
+
+  // ============================= LUCKY DAY ==============================
   const lucky = view.lucky;
   let ldDays = [], ldMonth = 0;
-
-  const two = (n) => String(n).padStart(2, "0");
   const setText = (days, month) => `${days.map(two).join(" ")}  |  M ${two(month)}`;
   const sameSet = (days, month) => ldMonth === month && ldDays.length === days.length
     && days.every((d) => ldDays.includes(d));
@@ -313,7 +451,7 @@
     $("ldRemove").hidden = !lucky.mine;
   }
 
-  function renderLucky() {
+  function renderLuckyPlay() {
     if (!lucky) {
       $("ldTicket").textContent = "No Lucky Day data yet. Update and restart the bot, then send /app.";
       $("ldForm").hidden = true;
@@ -326,38 +464,45 @@
     if (lucky.draw !== luckyDrawNow()) {
       ticket.append(el("div", "bad", "This screen is out of date. Send /app for a fresh button."));
       $("ldForm").hidden = true;
+      return;
     }
+    renderLuckyForm();
+  }
 
-    const t = lucky.totals;
-    const grid = el("div", "stats");
-    [["Draws scored", t.draws], ["Draws with a prize", t.wins],
-     ["Avg days matched", t.draws ? `${t.avg_days} / 6` : "-"],
-     ["Month matches", t.draws ? `${t.months} (${Math.round(100 * t.months / t.draws)}%)` : "-"],
-     ["Would have spent", "AED " + t.spent], ["Would have won", "AED " + t.won.toLocaleString("en-US")],
-     ["Trial net (not real)", money(t.net)]].forEach(([k, v]) => {
-      const c = el("div", "card");
-      c.append(el("span", "hint", k), el("b", "", String(v)));
-      grid.append(c);
-    });
-    $("ldTotals").replaceChildren(grid);
-
-    const rows = lucky.history.map(([date, days, month, rDays, rMonth, tier, amount, chance]) => {
+  function renderLuckyHistory() {
+    const rows = ((lucky && lucky.history) || []).map(([d, days, month, rDays, rMonth, tier, amount, chance]) => {
       const card = el("div", "card");
-      card.append(el("div", "hint", pretty(date)),
-                  numbersLine(days, month, rDays, rMonth));
+      const head = el("div", "split");
+      head.append(el("b", "", pretty(d)), el("span", "tag", "TRIAL"));
+      card.append(head, numbersLine(days, month, rDays, rMonth));
       if (!rDays) { card.append(el("div", "hint", "Waiting for result")); return card; }
-      const k = days.filter((d) => rDays.includes(d)).length;
+      const k = days.filter((n) => rDays.includes(n)).length;
       const all = k + (month === rMonth ? 1 : 0);
       card.append(el("div", "hint", `Result: ${setText(rDays, rMonth)}`),
-        el("div", "", `Days ${k}/6 = ${(100 * k / 6).toFixed(1)}% · Month ${month === rMonth ? "matched" : "missed"}`),
-        el("div", "", `All numbers ${all}/7 = ${(100 * all / 7).toFixed(1)}%`),
+        el("div", "", `Days ${pct(k, 6)} · Month ${month === rMonth ? "matched" : "missed"}`),
+        el("div", "", `All numbers ${pct(all, 7)}`),
         el("div", "hint", `Chance of exactly ${k} days: ${chance}%`),
-        el("strong", amount ? "good" : "bad",
-           amount ? `${tier}: would have won AED ${amount.toLocaleString("en-US")}` : "No prize"));
+        el("strong", amount ? "good" : "bad", amount
+          ? `${tier}: would have won AED ${amount.toLocaleString("en-US")} (${money(amount - 50)})`
+          : "No prize (−AED 50 if bought)"));
       return card;
     });
-    $("ldHistory").replaceChildren(...(rows.length ? rows : [el("div", "card hint", "No trial draws yet.")]));
-    if (!$("ldForm").hidden) renderLuckyForm();
+    $("lucky-history").replaceChildren(...(rows.length ? rows : [el("div", "card hint", "No Lucky Day trial draws yet.")]));
+  }
+
+  function renderLuckyPnl() {
+    const t = lucky && lucky.totals;
+    if (!t || !t.draws) {
+      $("lucky-pnl").replaceChildren(el("div", "card hint", "No scored Lucky Day trial draws yet."));
+      return;
+    }
+    $("lucky-pnl").replaceChildren(el("h2", "", "Trial (not real money)"),
+      headline("Trial net if bought", t.net),
+      statGrid([["Draws scored", t.draws], ["Draws with a prize", t.wins],
+                ["Avg days matched", `${t.avg_days} / 6`],
+                ["Month matches", `${t.months} (${Math.round(100 * t.months / t.draws)}%)`],
+                ["Would have spent", "AED " + t.spent], ["Would have won", "AED " + t.won.toLocaleString("en-US")]]),
+      el("p", "hint", "Random numbers win at least AED 100 on about 8.3% of draws."));
   }
 
   $("ldClear").onclick = () => { ldDays = []; ldMonth = 0; renderLuckyForm(); };
@@ -373,31 +518,13 @@
   $("ldRemove").onclick = () => confirmThen(`Remove your trial numbers for ${pretty(lucky.draw)}?`,
     () => send({ action: "lucky_remove", date: lucky.draw }));
 
-  document.querySelectorAll("nav button").forEach((b) => {
-    b.onclick = () => {
-      document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("on", x === b));
-      ["play", "pnl", "history", "lucky"].forEach((id) => { $(id).hidden = id !== b.dataset.tab; });
-    };
-  });
-  $("clear").onclick = () => { picked = []; renderPlay(); };
-  $("random").onclick = () => {
-    const pool = "0123456789".split("");
-    picked = [0, 1, 2].map(() => pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
-    renderPlay();
-  };
-  $("buy").onclick = () => {
-    const pick = picked.join(""), old = view.tickets[date];
-    confirmThen(`Record ${dashed(pick)} for ${pretty(date)}?` + (old ? ` This replaces ${dashed(old)}.` : ""),
-                () => send({ action: "buy", pick, date }));
-  };
-  $("skip").onclick = () => confirmThen(`Skip ${pretty(date)}?`, () => send({ action: "skip", date }));
-  $("undo").onclick = () => confirmThen(`Remove the ticket for ${pretty(date)}?`,
-                                        () => send({ action: "undo", date }));
-
+  // ------------------------------- start --------------------------------
   if (!data) notice("No data received. In your bot chat, send /app and open the new button.");
   else if (data.draw !== clock.next) notice("This screen may be out of date. Send /app for a fresh button.");
 
-  renderPlay(); renderPnl(); renderHistory(); renderLucky();
+  renderPlay(); renderTrialToday(); renderPick3History(); renderPick3Pnl();
+  renderLuckyPlay(); renderLuckyHistory(); renderLuckyPnl();
+  show();
   if (tg) { tg.ready(); tg.expand(); }
 })();
 </script>
