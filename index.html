@@ -284,7 +284,8 @@
           + "Then send /app and open the new button."));
       return;
     }
-    box.append(trialGrid(day[1], day[2]));
+    box.append(trialGrid(day[1], day[2]),
+               el("div", "hint", "·A3 = Any 3, pays AED 850. To change how numbers are chosen, send: trial help"));
   }
 
   // Digits of `pick` found in `result`, in any order.
@@ -294,17 +295,19 @@
     pick.split("").forEach((c) => { const i = left.indexOf(c); if (i >= 0) { n++; left.splice(i, 1); } });
     return n;
   }
+  // Any 6 for three different digits (AED 425), Any 3 for a pair like 113 (AED 850).
+  const prizeOf = (p) => (new Set(p).size === 3 ? 425 : 850);
   const sameDigits = (a, b) => a.split("").sort().join("") === b.split("").sort().join("");
 
   function trialGrid(picks, result) {
     const grid = el("div", "tens");
     picks.split(" ").forEach((p, i) => {
       const line = el("div");
-      line.append(el("span", "", `${i + 1}) ${dashed(p)}`));
+      line.append(el("span", "", `${i + 1}) ${dashed(p)}${prizeOf(p) === 850 ? " ·A3" : ""}`));
       if (result && result !== "n/a") {
         const k = matched(p, result);
         line.append(el("span", sameDigits(p, result) ? "good" : k ? "" : "hint",
-                       sameDigits(p, result) ? "WIN 425" : `${Math.round(100 * k / 3)}%`));
+                       sameDigits(p, result) ? `WIN ${prizeOf(p)}` : `${Math.round(100 * k / 3)}%`));
       }
       grid.append(line);
     });
@@ -351,11 +354,11 @@
         if (day.result) {
           const picks = day.trial.split(" ");
           const hits = picks.map((p) => matched(p, day.result));
-          const wins = picks.filter((p) => sameDigits(p, day.result)).length;
+          const won = picks.filter((p) => sameDigits(p, day.result)).reduce((a, p) => a + prizeOf(p), 0);
           const avg = (100 * hits.reduce((a, b) => a + b, 0) / (3 * picks.length)).toFixed(1);
           t.append(el("div", "hint", `Best ${Math.max(...hits)}/3 · average ${avg}%`),
-                   el("strong", wins ? "good" : "bad",
-                      `If bought: ${money(wins * 425 - 5 * picks.length)}`));
+                   el("strong", won ? "good" : "bad",
+                      `If bought: ${money(won - 5 * picks.length)}`));
         }
         card.append(t);
       }
@@ -384,7 +387,7 @@
                   ["Days with a win", `${t.win_days} (${Math.round(100 * t.win_days / t.days)}%)`],
                   ["Avg digits matched", `${t.avg}%`], ["Random average", `${t.random_avg}%`],
                   ["Would have spent", "AED " + t.spent], ["Would have won", "AED " + t.won]]),
-        el("p", "hint", "Random numbers win on about 6% of days. A short trial can't show skill."));
+        el("p", "hint", "8 Any 6 + 2 Any 3 numbers win on about 5.4% of days. A short trial can't show skill."));
     } else parts.push(el("div", "card hint", "No scored trial days yet."));
     $("pick3-pnl").replaceChildren(...parts);
   }
