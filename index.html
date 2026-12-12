@@ -297,6 +297,19 @@
   }
   // Any 6 for three different digits (AED 425), Any 3 for a pair like 113 (AED 850).
   const prizeOf = (p) => (new Set(p).size === 3 ? 425 : 850);
+  // Pattern flags for one result, e.g. ["Mixed", "Low/High", "Pair", "Ascending"].
+  function patterns(r) {
+    const d = r.split("").map(Number);
+    const odd = d.filter((x) => x % 2).length;
+    const low = d.filter((x) => x < 5).length;
+    const n = new Set(d).size;
+    const out = [odd === 3 ? "Odd only" : odd === 0 ? "Even only" : "Mixed",
+                 low === 3 ? "Low" : low === 0 ? "High" : "Low/High",
+                 n === 1 ? "Triple" : n === 2 ? "Pair" : "All different"];
+    if (d[0] < d[1] && d[1] < d[2]) out.push("Ascending");
+    else if (d[0] > d[1] && d[1] > d[2]) out.push("Descending");
+    return out;
+  }
   const sameDigits = (a, b) => a.split("").sort().join("") === b.split("").sort().join("");
 
   function trialGrid(picks, result) {
@@ -335,6 +348,11 @@
       head.append(el("b", "", pretty(d)),
                   el("span", "nums", day.result ? dashed(day.result) : "waiting"));
       card.append(head);
+      if (day.result && /^\d{3}$/.test(day.result)) {
+        const flags = el("div", "");
+        patterns(day.result).forEach((p) => flags.append(el("span", "tag", p), " "));
+        card.append(flags);
+      }
 
       if (day.pick) {
         const real = el("div", "split");
